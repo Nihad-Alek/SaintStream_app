@@ -1,0 +1,148 @@
+from fastapi import APIRouter, Depends , HTTPException , Query
+from sqlalchemy.orm import Session , joinedload , selectinload
+from sqlalchemy import select
+from data.database_models import get_db , Collections , CollectionItems , Contents , Platforms
+
+router = APIRouter(prefix='/api/home')
+
+allowed_sections = (
+    "just-release", "popular-week", "movies", "series",
+    "korean-series", "awards", "fast", "live",
+)
+collection_section = {"popular-week", "awards", "fast", "live"}
+default_limit, max_limit = 10, 20
+
+
+def parse_section(raw: str | None) -> str:
+    if raw not in allowed_sections:
+        raise HTTPException(status_code=400, detail=f"Invalid section.")
+    return raw
+
+def parse_limit(raw: str | None) -> int:
+    if raw is None:
+        return default_limit
+    try:
+        value = int(raw)
+    except ValueError:
+        raise HTTPException(400, f"Invalid limit: must be an integer between 1 and {max_limit}")
+    if not 1 <= value <= max_limit:
+        raise HTTPException(400, f"Invalid limit: must be between 1 and {max_limit}")
+    return value
+
+@router.get('/hero')
+def get_hero(db: Session = Depends(get_db)):
+    stmt = (
+        select(CollectionItems)
+        .join(CollectionItems.collection)
+        .where(Collections.slug == "hero")
+        .options(
+            joinedload(CollectionItems.content)
+            .selectinload(Contents.genres)
+        )
+        .order_by(CollectionItems.order_number.asc())
+        .limit(5)
+    )
+    return {
+        'success': True,
+        'data': [item.content for item in db.execute(stmt).scalars().all()],
+        'message': 'OK'
+    }
+
+@router.get('/platforms')
+def get_platforms(db: Session = Depends(get_db)):
+    stmt = (
+        select(Platforms)
+        .where(Platforms.is_active == True)
+        .order_by(Platforms.order_number.asc())
+    )
+    return {
+        'success': True,
+        'data': db.execute(stmt).scalars().all(),
+        'message': 'OK'
+    }
+
+@router.get('/featured')
+def get_featured(db: Session = Depends(get_db)):
+    stmt = (
+        select(CollectionItems)
+        .join(CollectionItems.collection)
+        .where(Collections.slug == 'featured')
+        .options(
+            joinedload(CollectionItems.content)
+            .selectinload(Contents.genres)
+        )
+        .order_by(CollectionItems.order_number.asc())
+        )
+    return {
+        'success': True,
+        'data': [
+            {
+                "id": i.content.id,
+                "title": i.content.title,
+                "tagline": i.label,
+                "rating": float(i.content.rating) if i.content.rating is not None else None,
+                "duration_minutes": i.content.duration_minutes,
+                "release_year": i.content.release_year,
+                "genres": [g.name for g in i.content.genres],
+                "description": i.content.description,
+                "poster_url": i.content.poster_url,
+                "backdrop_url": i.content.backdrop_url,
+            }
+            for i in db.execute(stmt).scalars().all()
+        ],
+        'message': 'OK'
+    }
+
+@router.get('/sections')
+def get_sections(section: str | None = Query(None), limit: str | None = Query(None), db: Session = Depends(get_db)):
+    
+    if section in collection_section:
+        content_load = joinedload(CollectionItems.content)
+        options = [content_load.selectinload(Contents.genres)]
+        if section == "awards":
+            options.append(
+                joinedload(CollectionItems.content).joinedload(Contents.platform)
+            )
+
+        stmt = (
+            select(CollectionItems)
+            .join(CollectionItems.collection)
+            .where(Collections.slug == section)
+            .options(*options)
+            .order_by(CollectionItems.order_number.asc(), CollectionItems.id.asc())
+            .limit(parse_limit(limit))
+        )
+        rows = (db.execute(stmt)).scalars().all()
+
+        items = []
+        for rank, row in enumerate(rows, start=1):
+            data = row.content
+            if section == "popular-week":
+                data["rank"] = rank
+            elif section == "awards":
+                data.update(row)
+            items.append(data)
+
+        return {"data": {"section": section, "items": items}}
+
+    stmt = select(Contents).options(selectinload(Contents.genres))
+
+    if section == "just-release":
+        stmt = stmt.order_by(Contents.release_date.desc().nulls_last(), Contents.id.desc())
+    else:
+        if section == "movies":
+            stmt = stmt.where(Contents.type == "movie")
+        elif section == "series":
+            stmt = stmt.where(Contents.type == "series")
+        elif section == "korean-series":
+            stmt = stmt.where(Contents.type == "series", Contents.origin_country == "KR")
+        stmt = stmt.order_by(Contents.id.desc())
+        
+    stmt = stmt.limit(parse_limit(limit))
+    contents = (db.execute(stmt)).scalars().all()
+
+    return {
+        'success': True,
+        "data": {"section": section, "items": [c for c in contents]},
+        'message': 'OK'
+    }
