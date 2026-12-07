@@ -114,3 +114,35 @@ class Watchlist(Base):
     user: Mapped['Users'] = relationship(back_populates='watchlist')
     content: Mapped['Contents'] = relationship(back_populates='watchlist')
     added_at: Mapped[DateTime] = mapped_column(DateTime, nullable=False)
+
+class Users(Base):
+    __tablename__ = 'users'
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    username: Mapped[str] = mapped_column(String(20) , unique=True , nullable=False)
+    email: Mapped[str] = mapped_column(String(255) , nullable=False , unique=True)
+    password_hash: Mapped[str] = mapped_column(String(255) , nullable=False)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    created_at: Mapped[DateTime] = mapped_column(DateTime, nullable=False)
+    updated_at: Mapped[DateTime] = mapped_column(DateTime, nullable=False)
+
+class RefreshToken(Base):
+    __tablename__ = 'refresh_token'
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey('users.id' , ondelete='CASCADE') , index=True , unique=True)
+    user: Mapped['Users'] = relationship(back_populates='refresh_token')
+    token: Mapped[str] = mapped_column(String(500) , nullable=False, unique=True)
+    expires_at: Mapped[DateTime] = mapped_column(DateTime , nullable=False)
+    created_at: Mapped[DateTime] = mapped_column(DateTime , nullable=False)
+
+class PasswordResetToken(Base):
+    __tablename__ = 'password_reset_token'
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey('users.id') , onupdate='CASCADE' , unique=True , index=True)
+    user: Mapped['Users'] = relationship(back_populates='password_reset_token')
+    token: Mapped[str] = mapped_column(String(255) , nullable=True , unique=True)
+    expires_at: Mapped[DateTime] = mapped_column(DateTime , nullable=True)
+    is_used: Mapped[bool] = mapped_column(Boolean , default=False)
+    created_at: Mapped[DateTime] = mapped_column(DateTime , nullable=False)
