@@ -1,8 +1,10 @@
 import os
 from dotenv import load_dotenv
-from sqlalchemy import create_engine, ForeignKey, String, Boolean, Text, DateTime , CheckConstraint , column , Numeric
+from sqlalchemy import create_engine, ForeignKey, String, Boolean, Text, DateTime , CheckConstraint
+from sqlalchemy import column , Numeric , UniqueConstraint , func , event
 from sqlalchemy.orm import sessionmaker, DeclarativeBase, Mapped, mapped_column, relationship
 from decimal import Decimal
+from datetime import datetime
 
 load_dotenv()
 
@@ -11,6 +13,11 @@ if not DATABASE_URL:
     raise RuntimeError('DATABASE_URL is not set in .env')
 
 engine = create_engine(DATABASE_URL, connect_args={'check_same_thread': False})
+
+@event.listens_for(engine, 'connect')
+def enable_foreign_keys(dbapi_connection, connection_record):
+    dbapi_connection.execute('PRAGMA foreign_keys=ON')
+
 SessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False)
 
 def get_db():
@@ -36,6 +43,7 @@ class Genres(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     name: Mapped[str] = mapped_column(String(20) , unique=True, nullable=False)
     slug: Mapped[str] = mapped_column(String(50), unique=True, nullable=False)
+    contents: Mapped[list['ContentsGenres']] = relationship(back_populates='genre', cascade='all, delete-orphan', passive_deletes=True)
 
 class Platforms(Base):
     __tablename__ = 'platforms'
@@ -48,6 +56,8 @@ class Platforms(Base):
     logo_url: Mapped[str] = mapped_column(String(500) , nullable=False)
     order_number: Mapped[int] = mapped_column(nullable=False)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    contents: Mapped[list['Contents']] = relationship(back_populates='platform', passive_deletes=True)
+
 
 class Contents(Base):
     __tablename__ = 'contents'
@@ -67,14 +77,17 @@ class Contents(Base):
     type: Mapped[str] = mapped_column(String(20) , nullable=False)
     origin_country: Mapped[str] = mapped_column(String(2) , nullable=False)
     release_year: Mapped[int] = mapped_column(nullable=False)
-    release_date: Mapped[DateTime] = mapped_column(DateTime, nullable=False)
+    release_date: Mapped[datetime] = mapped_column(DateTime, nullable=False)
     duration_minutes: Mapped[int | None]
     season_count: Mapped[int | None]
     rating: Mapped[Decimal] = mapped_column(Numeric(2, 1 , asdecimal=True) , nullable=False)
     age_rating: Mapped[str] = mapped_column(String(10) , nullable=False)
     platform_id: Mapped[int | None] = mapped_column(ForeignKey('platforms.id' , ondelete='SET NULL') , index=True)
-    platform: Mapped['Platforms' | None] = relationship(back_populates='contents')
-    created_at: Mapped[DateTime] = mapped_column(DateTime, nullable=False)
+    platform: Mapped['Platforms | None'] = relationship(back_populates='contents')
+    created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now() , nullable=False)
+    genres: Mapped[list['ContentsGenres']] = relationship(back_populates='content', cascade='all, delete-orphan', passive_deletes=True)
+    collection_items: Mapped[list['CollectionItems']] = relationship(back_populates='content', cascade='all, delete-orphan', passive_deletes=True)
+    watchlist: Mapped[list['Watchlist']] = relationship(back_populates='content', cascade='all, delete-orphan', passive_deletes=True)
 
 class ContentsGenres(Base):
     __tablename__ = 'contents_genres'
@@ -93,13 +106,15 @@ class Collections(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     slug: Mapped[str] = mapped_column(String(50) , unique=True, nullable=False)
     title: Mapped[str] = mapped_column(String(100) , nullable=False)
+    collection_items: Mapped[list['CollectionItems']] = relationship(back_populates='collection', cascade='all, delete-orphan', passive_deletes=True)
 
 class CollectionItems(Base):
     __tablename__ = 'collection_items'
+    __table_args__ = (UniqueConstraint('collection_id', 'content_id'),)
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    collection_id: Mapped[int] = mapped_column(ForeignKey('collections.id' , ondelete='SET NULL') , index=True , unique=True)
-    content_id: Mapped[int] = mapped_column(ForeignKey('contents.id' , ondelete='SET NULL') , index=True , unique=True)
+    collection_id: Mapped[int] = mapped_column(ForeignKey('collections.id' , ondelete='CASCADE') , index=True)
+    content_id: Mapped[int] = mapped_column(ForeignKey('contents.id' , ondelete='CASCADE') , index=True)
     collection: Mapped['Collections'] = relationship(back_populates='collection_items')
     content: Mapped['Contents'] = relationship(back_populates='collection_items')
     order_number: Mapped[int] = mapped_column(nullable=False)
@@ -107,13 +122,14 @@ class CollectionItems(Base):
 
 class Watchlist(Base):
     __tablename__ = 'watchlist'
+    __table_args__ = (UniqueConstraint('user_id', 'content_id'),)
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    user_id: Mapped[int] = mapped_column(ForeignKey('users.id' , ondelete='CASCADE') , index=True , unique=True)
-    content_id: Mapped[int] = mapped_column(ForeignKey('contents.id' , ondelete='CASCADE') , index=True , unique=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey('users.id' , ondelete='CASCADE') , index=True)
+    content_id: Mapped[int] = mapped_column(ForeignKey('contents.id' , ondelete='CASCADE') , index=True)
     user: Mapped['Users'] = relationship(back_populates='watchlist')
     content: Mapped['Contents'] = relationship(back_populates='watchlist')
-    added_at: Mapped[DateTime] = mapped_column(DateTime, nullable=False)
+    added_at: Mapped[datetime] = mapped_column(DateTime, nullable=False , server_default=func.now())
 
 class Users(Base):
     __tablename__ = 'users'
@@ -123,26 +139,29 @@ class Users(Base):
     email: Mapped[str] = mapped_column(String(255) , nullable=False , unique=True)
     password_hash: Mapped[str] = mapped_column(String(255) , nullable=False)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
-    created_at: Mapped[DateTime] = mapped_column(DateTime, nullable=False)
-    updated_at: Mapped[DateTime] = mapped_column(DateTime, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now(), onupdate=func.now())
+    watchlist: Mapped[list['Watchlist']] = relationship(back_populates='user', cascade='all, delete-orphan', passive_deletes=True)
+    refresh_token: Mapped[list['RefreshToken']] = relationship(back_populates='user', cascade='all, delete-orphan', passive_deletes=True)
+    password_reset_token: Mapped['PasswordResetToken | None'] = relationship(back_populates='user', cascade='all, delete-orphan', passive_deletes=True)
 
 class RefreshToken(Base):
     __tablename__ = 'refresh_token'
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    user_id: Mapped[int] = mapped_column(ForeignKey('users.id' , ondelete='CASCADE') , index=True , unique=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey('users.id' , ondelete='CASCADE') , index=True)
     user: Mapped['Users'] = relationship(back_populates='refresh_token')
     token: Mapped[str] = mapped_column(String(500) , nullable=False, unique=True)
-    expires_at: Mapped[DateTime] = mapped_column(DateTime , nullable=False)
-    created_at: Mapped[DateTime] = mapped_column(DateTime , nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(DateTime , nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime , nullable=False , server_default=func.now())
 
 class PasswordResetToken(Base):
     __tablename__ = 'password_reset_token'
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    user_id: Mapped[int] = mapped_column(ForeignKey('users.id') , onupdate='CASCADE' , unique=True , index=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey('users.id', ondelete='CASCADE'), unique=True, index=True)
     user: Mapped['Users'] = relationship(back_populates='password_reset_token')
-    token: Mapped[str] = mapped_column(String(255) , nullable=True , unique=True)
-    expires_at: Mapped[DateTime] = mapped_column(DateTime , nullable=True)
+    token: Mapped[str] = mapped_column(String(255) , nullable=False , unique=True)
+    expires_at: Mapped[datetime] = mapped_column(DateTime , nullable=False)
     is_used: Mapped[bool] = mapped_column(Boolean , default=False)
-    created_at: Mapped[DateTime] = mapped_column(DateTime , nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime , nullable=False , server_default=func.now())
