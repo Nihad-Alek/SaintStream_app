@@ -2,8 +2,12 @@ from fastapi import APIRouter, Depends , HTTPException , Query
 from sqlalchemy.orm import Session , joinedload , selectinload
 from sqlalchemy import select
 from data.database_models import get_db , Collections , CollectionItems , Contents , Platforms
+from fastapi.encoders import jsonable_encoder
+from .dependencies import get_current_user_id
 
-router = APIRouter(prefix='/api/home')
+router = APIRouter(prefix='/api/home' , 
+                   dependencies=[Depends(get_current_user_id)]
+                   )
 
 allowed_sections = (
     "just-release", "popular-week", "movies", "series",
@@ -95,6 +99,7 @@ def get_featured(db: Session = Depends(get_db)):
 
 @router.get('/sections')
 def get_sections(section: str | None = Query(None), limit: str | None = Query(None), db: Session = Depends(get_db)):
+    section = parse_section(section)
     
     if section in collection_section:
         content_load = joinedload(CollectionItems.content)
@@ -116,14 +121,18 @@ def get_sections(section: str | None = Query(None), limit: str | None = Query(No
 
         items = []
         for rank, row in enumerate(rows, start=1):
-            data = row.content
+            data = jsonable_encoder(row.content)  # объект → словарь
             if section == "popular-week":
                 data["rank"] = rank
             elif section == "awards":
-                data.update(row)
+                data["award"] = row.label
             items.append(data)
 
-        return {"data": {"section": section, "items": items}}
+        return {
+            'success': True,
+            "data": {"section": section, "items": items},
+            'messaage': 'OK'
+            }
 
     stmt = select(Contents).options(selectinload(Contents.genres))
 
