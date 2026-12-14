@@ -150,7 +150,7 @@ def refresh_token(token: RefreshTokenSchema , db: Session = Depends(get_db)):
         raise HTTPException(status_code=400 , detail='Empty resfresh-token')
     if not stored:
         raise HTTPException(status_code=401 , detail='Invalid refresh token')
-    if query.expires_at <= now:
+    if stored.expires_at <= now:
         query.delete()
         db.commit()
         raise HTTPException(status_code=401 , detail='Refresh token expired')

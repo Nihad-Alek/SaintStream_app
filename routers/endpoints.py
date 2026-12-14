@@ -1,9 +1,17 @@
 from fastapi import APIRouter, Depends , HTTPException , Query
 from sqlalchemy.orm import Session , joinedload , selectinload
 from sqlalchemy import select
-from data.database_models import get_db , Collections , CollectionItems , Contents , Platforms
+from sqlalchemy.exc import IntegrityError
+from data.database_models import get_db , Collections , CollectionItems , Contents , Platforms , RefreshToken , Watchlist , Users
 from fastapi.encoders import jsonable_encoder
 from .dependencies import get_current_user_id
+from pydantic import BaseModel
+import hashlib
+from datetime import datetime , timezone
+
+class WatchlistSchema(BaseModel):
+    contentid: int
+    token: str
 
 router = APIRouter(prefix='/api/home' , 
                    dependencies=[Depends(get_current_user_id)]
@@ -121,7 +129,7 @@ def get_sections(section: str | None = Query(None), limit: str | None = Query(No
 
         items = []
         for rank, row in enumerate(rows, start=1):
-            data = jsonable_encoder(row.content)  # объект → словарь
+            data = jsonable_encoder(row.content)
             if section == "popular-week":
                 data["rank"] = rank
             elif section == "awards":
@@ -154,4 +162,46 @@ def get_sections(section: str | None = Query(None), limit: str | None = Query(No
         'success': True,
         "data": {"section": section, "items": [c for c in contents]},
         'message': 'OK'
+    }
+
+@router.post('/watchlist')
+def watchlist(data: WatchlistSchema , db: Session = Depends(get_db)):
+    token_hash = hashlib.sha256(data.token.encode()).hexdigest()
+    stored = db.query(RefreshToken).filter(RefreshToken.token == token_hash).first()
+    now = datetime.now(timezone.utc).replace(tzinfo=None)
+
+    if data.token:
+        raise HTTPException(status_code=400 , detail='Empty resfresh-token')
+    if not stored:
+        raise HTTPException(status_code=401 , detail='Invalid refresh token')
+    if stored.expires_at <= now:
+        db.delete(stored)
+        db.commit()
+        raise HTTPException(status_code=401 , detail='Refresh token expired')
+    
+    if not db.get(Contents , data.contentid):
+        raise HTTPException(status_code=404 , detail='Content not found')
+    
+    exists = db.query(Watchlist).filter(Watchlist.user_id == stored.user_id, Watchlist.content_id == data.contentid,).first()
+    if exists:
+        raise HTTPException(status_code=409 , detail='Already in watchlist')
+    
+    new_film = Watchlist(user_id=stored.user_id, content_id=data.contentid)
+
+    db.add(new_film)
+
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(status_code=409 , detail='Film already in watchlist')
+    
+    db.refresh(new_film)
+    
+    return {
+        'data': {
+            'id': new_film.id,
+            'content_id': new_film.content_id,
+            'added_at': new_film.added_at
+        }
     }

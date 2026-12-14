@@ -1,14 +1,17 @@
 from dotenv import load_dotenv
 load_dotenv()
 
-from fastapi import Request , HTTPException
+from fastapi import Request , HTTPException , Depends
+from fastapi.security import HTTPBearer
 import jwt
 import os
+
+bearer_scheme = HTTPBearer(auto_error=False)
 
 SECRET_KEY = os.getenv('SECRET_KEY')
 ALGORITM = os.getenv('ALGORITM')
 
-def get_current_user_id(request: Request):
+def get_current_user_id(request: Request, _ = Depends(bearer_scheme)) -> int:
     header = request.headers.get('Authorization')
     if not header:
         raise HTTPException(status_code=401 , detail='No token provided')
