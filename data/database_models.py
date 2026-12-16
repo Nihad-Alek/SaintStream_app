@@ -165,3 +165,19 @@ class PasswordResetToken(Base):
     expires_at: Mapped[datetime] = mapped_column(DateTime , nullable=False)
     is_used: Mapped[bool] = mapped_column(Boolean , default=False)
     created_at: Mapped[datetime] = mapped_column(DateTime , nullable=False , server_default=func.now())
+
+class ContactMessages(Base):
+    __tablename__ = 'contact_messages'
+    __table_args__ = (
+        CheckConstraint(column('phone_country_code').in_(['+91' , '+994']) , name='check_phone_country_code'),
+        )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    first_name: Mapped[str] = mapped_column(String(100) , nullable=False)
+    last_name: Mapped[str] = mapped_column(String(100) , nullable=False)
+    email: Mapped[str] = mapped_column(String(255) , nullable=False)
+    phone_country_code: Mapped[str] = mapped_column(String(10), nullable=False)
+    phone_number: Mapped[str] = mapped_column(String(20) , nullable=False)
+    message: Mapped[str] = mapped_column(Text , nullable=False)
+    is_read: Mapped[bool] = mapped_column(Boolean , default=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime , server_default=func.now())
