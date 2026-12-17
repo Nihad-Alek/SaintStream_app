@@ -1,6 +1,6 @@
 import os
 from dotenv import load_dotenv
-from sqlalchemy import create_engine, ForeignKey, String, Boolean, Text, DateTime , CheckConstraint
+from sqlalchemy import create_engine, ForeignKey, String, Boolean, Text, DateTime , CheckConstraint, Integer
 from sqlalchemy import column , Numeric , UniqueConstraint , func , event
 from sqlalchemy.orm import sessionmaker, DeclarativeBase, Mapped, mapped_column, relationship
 from decimal import Decimal
@@ -181,3 +181,48 @@ class ContactMessages(Base):
     message: Mapped[str] = mapped_column(Text , nullable=False)
     is_read: Mapped[bool] = mapped_column(Boolean , default=False)
     created_at: Mapped[datetime] = mapped_column(DateTime , server_default=func.now())
+
+class UserSubscriptions(Base):
+    __tablename__ = 'user_subscriptions'
+    __table_args__ = (
+        CheckConstraint(column('billing_cycle').in_(['monthly' , 'yearly']) , name='check_user_sub_billing_cycle'),
+        CheckConstraint(column('status').in_(['active', 'trial', 'expired', 'cancelled']) , name='check_user_sub_status')
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey('users.id' , onupdate='CASCADE'), unique=True , index=True)
+    plan_id: Mapped[int] = mapped_column(ForeignKey('pricing_plans.id' , ondelete='CASCADE') , index=True)
+    billing_cycle: Mapped[str] = mapped_column(String(20) , nullable=False)
+    is_trial: Mapped[bool] = mapped_column(Boolean , default=False)
+    status: Mapped[str] = mapped_column(String(20) , nullable=False , default='active')
+    started_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, server_default=func.now(), onupdate=func.now())
+
+class SubscriptionHistory(Base):
+    __tablename__ = 'subscription_history'
+    __table_args__ = (
+        CheckConstraint(column('billing_cycle').in_(['monthly', 'yearly']) , name='check_sub_his_billing_cycle'),
+        CheckConstraint(column('status').in_(['expired', 'cancelled']) , name='check_sub_his_status')
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey('users.id' , ondelete='CASCADE') , index=True , nullable=False)
+    plan_id: Mapped[int] = mapped_column(ForeignKey('pricing_plans.id' , ondelete='CASCADE') , index=True , nullable=False)
+    billing_cycle: Mapped[str] = mapped_column(String(20) , nullable=False)
+    is_trial: Mapped[bool] = mapped_column(Boolean , default=False)
+    status: Mapped[str] = mapped_column(String(20) , nullable=False)
+    started_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+    expired_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, server_default=func.now())
+
+class PlanFeatures(Base):
+    __tablename__ = 'plan_features'
+    __table_args__ = (UniqueConstraint('plan_id', 'feature_name', name='uq_plan_feature'),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    plan_id: Mapped[int] = mapped_column(ForeignKey('pricing_plans.id' , ondelete='CASCADE') , index=True , nullable=False)
+    feature_name: Mapped[str] = mapped_column(String(100) , nullable=False)
+    feature_value: Mapped[str] = mapped_column(String(255) , nullable=False)
+    order_number: Mapped[int] = mapped_column(Integer , nullable=False)
