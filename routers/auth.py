@@ -139,14 +139,14 @@ def login(data: LoginSchema , db: Session = Depends(get_db)):
         **token
     }
 
-@router.post('refresh-token' , response_model = RefreshTokenRequestSchema)
+@router.post('/refresh-token' , response_model = RefreshTokenRequestSchema)
 def refresh_token(token: RefreshTokenSchema , db: Session = Depends(get_db)):
     token_hash = hashlib.sha256(token.refresh_token.encode()).hexdigest()
     query = db.query(RefreshToken).filter(RefreshToken.token == token_hash)
     stored = query.first()
     now = datetime.now(timezone.utc).replace(tzinfo=None)
 
-    if token.refresh_token:
+    if not token.refresh_token:
         raise HTTPException(status_code=400 , detail='Empty resfresh-token')
     if not stored:
         raise HTTPException(status_code=401 , detail='Invalid refresh token')
@@ -184,7 +184,7 @@ def logout(data: LogoutSchema , db: Session = Depends(get_db)):
         'message': 'Logged out successfully'
     }
 
-router.get('/me')
+@router.get('/me')
 def me(
         user_id: int = Depends(get_current_user_id),
         db: Session = Depends(get_db)

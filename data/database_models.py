@@ -195,7 +195,7 @@ class UserSubscriptions(Base):
     billing_cycle: Mapped[str] = mapped_column(String(20) , nullable=False)
     is_trial: Mapped[bool] = mapped_column(Boolean , default=False)
     status: Mapped[str] = mapped_column(String(20) , nullable=False , default='active')
-    started_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+    started_at: Mapped[datetime] = mapped_column(DateTime, nullable=False , server_default=func.now())
     expires_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, server_default=func.now(), onupdate=func.now())
@@ -226,3 +226,8 @@ class PlanFeatures(Base):
     feature_name: Mapped[str] = mapped_column(String(100) , nullable=False)
     feature_value: Mapped[str] = mapped_column(String(255) , nullable=False)
     order_number: Mapped[int] = mapped_column(Integer , nullable=False)
+
+class PricingPlans(Base):
+    __tablename__ = 'pricing_plans'
+
+    id: Mapped[int] = mapped_column(primary_key=True)

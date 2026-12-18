@@ -13,9 +13,7 @@ class WatchlistSchema(BaseModel):
     contentid: int
     token: str
 
-router = APIRouter(prefix='/api/home' , 
-                   dependencies=[Depends(get_current_user_id)]
-                   )
+router = APIRouter(prefix='/api/home')
 
 allowed_sections = (
     "just-release", "popular-week", "movies", "series",
@@ -164,7 +162,7 @@ def get_sections(section: str | None = Query(None), limit: str | None = Query(No
         'message': 'OK'
     }
 
-@router.post('/watchlist')
+@router.post('/watchlist' , dependencies=[Depends(get_current_user_id)])
 def watchlist(data: WatchlistSchema , db: Session = Depends(get_db)):
     token_hash = hashlib.sha256(data.token.encode()).hexdigest()
     stored = db.query(RefreshToken).filter(RefreshToken.token == token_hash).first()

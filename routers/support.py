@@ -3,6 +3,7 @@ from pydantic import BaseModel , EmailStr , Field
 from data.database_models import get_db , ContactMessages
 from sqlalchemy.orm import Session
 from sqlalchemy.exc import IntegrityError
+from .dependencies import get_current_user_id
 
 class ContactSupportSchema(BaseModel):
     firstName: str
@@ -12,7 +13,7 @@ class ContactSupportSchema(BaseModel):
     phoneNumber: str
     message: str = Field(min_length=20)
 
-router = APIRouter(prefix='/api/support')
+router = APIRouter(prefix='/api/support' , dependencies=[Depends(get_current_user_id)])
 
 @router.post('/contact')
 def contact(user: ContactSupportSchema , db: Session = Depends(get_db)):
