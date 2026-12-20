@@ -1,6 +1,6 @@
 import os
 from dotenv import load_dotenv
-from sqlalchemy import create_engine, ForeignKey, String, Boolean, Text, DateTime , CheckConstraint, Integer
+from sqlalchemy import create_engine, ForeignKey, String , Boolean, Text, DateTime , CheckConstraint, Integer , NUMERIC
 from sqlalchemy import column , Numeric , UniqueConstraint , func , event
 from sqlalchemy.orm import sessionmaker, DeclarativeBase, Mapped, mapped_column, relationship
 from decimal import Decimal
@@ -182,6 +182,18 @@ class ContactMessages(Base):
     is_read: Mapped[bool] = mapped_column(Boolean , default=False)
     created_at: Mapped[datetime] = mapped_column(DateTime , server_default=func.now())
 
+class PricingPlans(Base):
+    __tablename__ = 'pricing_plans'
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(50) , nullable=False , unique=True)
+    description: Mapped[str] = mapped_column(String(255) , nullable=False)
+    price_monthly: Mapped[Decimal] = mapped_column(Numeric(10 , 2) , nullable=False)
+    price_yearly:  Mapped[Decimal] = mapped_column(Numeric(10 , 2) , nullable=False)
+    is_popular: Mapped[bool] = mapped_column(Boolean , default=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime , nullable=False , server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(DateTime , nullable=False , server_default=func.now() , onupdate=func.now())
+
 class UserSubscriptions(Base):
     __tablename__ = 'user_subscriptions'
     __table_args__ = (
@@ -226,8 +238,3 @@ class PlanFeatures(Base):
     feature_name: Mapped[str] = mapped_column(String(100) , nullable=False)
     feature_value: Mapped[str] = mapped_column(String(255) , nullable=False)
     order_number: Mapped[int] = mapped_column(Integer , nullable=False)
-
-class PricingPlans(Base):
-    __tablename__ = 'pricing_plans'
-
-    id: Mapped[int] = mapped_column(primary_key=True)
