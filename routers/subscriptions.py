@@ -111,8 +111,8 @@ def my(current_user: int = Depends(get_current_user_id) , db: Session = Depends(
     stmt = (
         select(PricingPlans , UserSubscriptions)
         .join(UserSubscriptions , UserSubscriptions.plan_id == PricingPlans.id)
-        .where(UserSubscriptions.id == current_user)
-        .where(UserSubscriptions.status == 'active')
+        .where(UserSubscriptions.user_id == current_user)
+        .where(UserSubscriptions.status.in_(['active' , 'trial']))
         .order_by(UserSubscriptions.id.desc())
         .limit(1)
     )
@@ -168,7 +168,7 @@ def delete_my(current_user: int = Depends(get_current_user_id) , db: Session = D
         billing_cycle = user_sub.billing_cycle,
         status = user_sub.status,
         started_at = user_sub.started_at,
-        expires_at = user_sub.expires_at
+        expired_at = user_sub.expires_at
     )
     db.add(sub_to_his)
 

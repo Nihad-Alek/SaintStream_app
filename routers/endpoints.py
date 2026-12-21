@@ -11,7 +11,6 @@ from datetime import datetime , timezone
 
 class WatchlistSchema(BaseModel):
     contentid: int
-    token: str
 
 router = APIRouter(prefix='/api/home')
 
@@ -39,6 +38,11 @@ def parse_limit(raw: str | None) -> int:
         raise HTTPException(400, f"Invalid limit: must be between 1 and {max_limit}")
     return value
 
+def connect_to_dict(content):
+    data = jsonable_encoder(content , exclude={'genres' , 'platform'})
+    data['genres'] = [g.genre.name for g in content.genres]
+    return data
+
 @router.get('/hero')
 def get_hero(db: Session = Depends(get_db)):
     stmt = (
@@ -54,7 +58,7 @@ def get_hero(db: Session = Depends(get_db)):
     )
     return {
         'success': True,
-        'data': [item.content for item in db.execute(stmt).scalars().all()],
+        'data': [connect_to_dict(item.content) for item in db.execute(stmt).scalars().all()],
         'message': 'OK'
     }
 
@@ -93,7 +97,7 @@ def get_featured(db: Session = Depends(get_db)):
                 "rating": float(i.content.rating) if i.content.rating is not None else None,
                 "duration_minutes": i.content.duration_minutes,
                 "release_year": i.content.release_year,
-                "genres": [g.name for g in i.content.genres],
+                "genres": [g.genre.name for g in i.content.genres],
                 "description": i.content.description,
                 "poster_url": i.content.poster_url,
                 "backdrop_url": i.content.backdrop_url,
@@ -127,7 +131,7 @@ def get_sections(section: str | None = Query(None), limit: str | None = Query(No
 
         items = []
         for rank, row in enumerate(rows, start=1):
-            data = jsonable_encoder(row.content)
+            data = connect_to_dict(row.content)
             if section == "popular-week":
                 data["rank"] = rank
             elif section == "awards":
@@ -137,7 +141,7 @@ def get_sections(section: str | None = Query(None), limit: str | None = Query(No
         return {
             'success': True,
             "data": {"section": section, "items": items},
-            'messaage': 'OK'
+            'message': 'OK'
             }
 
     stmt = select(Contents).options(selectinload(Contents.genres))
@@ -146,11 +150,11 @@ def get_sections(section: str | None = Query(None), limit: str | None = Query(No
         stmt = stmt.order_by(Contents.release_date.desc().nulls_last(), Contents.id.desc())
     else:
         if section == "movies":
-            stmt = stmt.where(Contents.type == "movie")
+            stmt = stmt.where(Contents.type == "Movie")
         elif section == "series":
-            stmt = stmt.where(Contents.type == "series")
+            stmt = stmt.where(Contents.type == "Series")
         elif section == "korean-series":
-            stmt = stmt.where(Contents.type == "series", Contents.origin_country == "KR")
+            stmt = stmt.where(Contents.type == "Series", Contents.origin_country == "KR")
         stmt = stmt.order_by(Contents.id.desc())
         
     stmt = stmt.limit(parse_limit(limit))
@@ -158,33 +162,19 @@ def get_sections(section: str | None = Query(None), limit: str | None = Query(No
 
     return {
         'success': True,
-        "data": {"section": section, "items": [c for c in contents]},
+        "data": {"section": section, "items": [connect_to_dict(c) for c in contents]},
         'message': 'OK'
     }
 
 @router.post('/watchlist' , dependencies=[Depends(get_current_user_id)])
-def watchlist(data: WatchlistSchema , db: Session = Depends(get_db)):
-    token_hash = hashlib.sha256(data.token.encode()).hexdigest()
-    stored = db.query(RefreshToken).filter(RefreshToken.token == token_hash).first()
-    now = datetime.now(timezone.utc).replace(tzinfo=None)
-
-    if data.token:
-        raise HTTPException(status_code=400 , detail='Empty resfresh-token')
-    if not stored:
-        raise HTTPException(status_code=401 , detail='Invalid refresh token')
-    if stored.expires_at <= now:
-        db.delete(stored)
-        db.commit()
-        raise HTTPException(status_code=401 , detail='Refresh token expired')
+def watchlist(data: WatchlistSchema , current_user: int = Depends(get_current_user_id) , db: Session = Depends(get_db)):
+    user = db.get(Users , current_user)
+    if not user or not user.is_active:
+        raise HTTPException(status_code=401 , detail='Invalid token')
+    if not db.get(Contents, data.contentid):
+        raise HTTPException(status_code=404, detail='Content not found')
     
-    if not db.get(Contents , data.contentid):
-        raise HTTPException(status_code=404 , detail='Content not found')
-    
-    exists = db.query(Watchlist).filter(Watchlist.user_id == stored.user_id, Watchlist.content_id == data.contentid,).first()
-    if exists:
-        raise HTTPException(status_code=409 , detail='Already in watchlist')
-    
-    new_film = Watchlist(user_id=stored.user_id, content_id=data.contentid)
+    new_film = Watchlist(user_id=current_user, content_id=data.contentid)
 
     db.add(new_film)
 

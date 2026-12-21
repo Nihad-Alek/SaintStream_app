@@ -9,7 +9,7 @@ import os
 bearer_scheme = HTTPBearer(auto_error=False)
 
 SECRET_KEY = os.getenv('SECRET_KEY')
-ALGORITM = os.getenv('ALGORITM')
+ALGORITHM = os.getenv('ALGORITHM')
 
 def get_current_user_id(request: Request, _ = Depends(bearer_scheme)) -> int:
     header = request.headers.get('Authorization')
@@ -24,7 +24,7 @@ def get_current_user_id(request: Request, _ = Depends(bearer_scheme)) -> int:
         payload = jwt.decode(
             parts[1],
             SECRET_KEY,
-            algorithms=[ALGORITM],
+            algorithms=[ALGORITHM],
             options={'require' : ['exp' , 'sub']}
         )
         return int(payload['sub'])

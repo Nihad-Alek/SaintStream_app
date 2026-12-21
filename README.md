@@ -1,196 +1,118 @@
 # SaintStream Backend API
 
-Backend API for **SaintStream**, a streaming platform for discovering movies and TV series. The project provides homepage endpoints that retrieve and organize content from a relational database.
+**Created by Nihad Alekberov**
 
-## 🚀 Technologies
+Backend API for **SaintStream**, a streaming platform for movies and TV series: homepage content, authentication, watchlist, subscriptions, user profile and support messages.
 
-- **Python** – Backend programming language
-- **FastAPI** – REST API framework
-- **SQLAlchemy 2.0** – Database ORM
-- **SQLite / SQL database** – Data storage (configured through `DATABASE_URL`)
-- **Python-dotenv** – Environment variable management
-- **Uvicorn** – ASGI server
+## Technologies
 
-## 📁 Project Structure
+Python 3.10+, FastAPI, SQLAlchemy 2.0, SQLite, Pydantic, PyJWT, pwdlib (Argon2), python-dotenv.
+
+## Project Structure
 
 ```text
 SaintStream_app/
-│
 ├── data/
+│   ├── __init__.py
 │   └── database_models.py
-│
 ├── routers/
-│   └── endpoints.py
-│
+│   ├── __init__.py
+│   ├── auth.py
+│   ├── dependencies.py
+│   ├── endpoints.py
+│   ├── profile.py
+│   ├── subscriptions.py
+│   └── support.py
 ├── main.py
 ├── requirements.txt
-├── .env
-├── .gitignore
+├── .env.example
 └── README.md
 ```
 
-## ✨ Features
-
-The API provides homepage content through several endpoints:
-
-- **Hero** – Retrieves featured content for the homepage hero section.
-- **Platforms** – Returns active streaming platforms ordered by display priority.
-- **Featured** – Retrieves featured movies and series with ratings, genres, descriptions, and images.
-- **Sections** – Dynamically retrieves content based on the requested section.
-
-### Supported Sections
-
-| Section | Description |
-|---|---|
-| `just-release` | Recently released content |
-| `popular-week` | Popular content of the week, including ranking |
-| `movies` | Movies |
-| `series` | TV series |
-| `korean-series` | Korean TV series |
-| `awards` | Award-related content |
-| `fast` | Fast collection |
-| `live` | Live collection |
-
-## 🔗 API Endpoints
-
-Base URL:
-
-```text
-http://127.0.0.1:8000
-```
-
-| Method | Endpoint | Description |
-|---|---|---|
-| GET | `/api/home/hero` | Get hero content |
-| GET | `/api/home/platforms` | Get active platforms |
-| GET | `/api/home/featured` | Get featured content |
-| GET | `/api/home/sections` | Get homepage section content |
-
-### Sections Endpoint
-
-The sections endpoint supports query parameters:
-
-- `section` – Specifies the requested content section.
-- `limit` – Specifies the maximum number of returned items (default: 10, maximum: 20).
-
-Example:
-
-```http
-GET /api/home/sections?section=movies&limit=10
-```
-
-Another example:
-
-```http
-GET /api/home/sections?section=popular-week&limit=5
-```
-
-Invalid section names or limits return HTTP 400 errors.
-
-## 🗄️ Database Structure
-
-The project uses SQLAlchemy ORM to define and interact with database models.
-
-Main database entities include:
-
-- **Contents** – Stores movies and TV series information.
-- **Genres** – Stores available content genres.
-- **Platforms** – Stores streaming platform information.
-- **ContentsGenres** – Implements the many-to-many relationship between content and genres.
-- **Collections** – Defines homepage content collections.
-- **CollectionItems** – Connects content with collections and determines display order.
-- **Watchlist** – Stores user watchlist relationships.
-
-Relationships between models are managed using SQLAlchemy ORM.
-
-## ⚙️ Installation and Setup
-
-### 1. Clone the repository
+## Setup
 
 ```bash
 git clone https://github.com/Nihad-Alek/SaintStream_app.git
-```
-
-### 2. Navigate to the project directory
-
-```bash
 cd SaintStream_app
-```
-
-### 3. Create a virtual environment
-
-```bash
 python3 -m venv venv
-```
-
-### 4. Activate the virtual environment
-
-**macOS / Linux:**
-
-```bash
-source venv/bin/activate
-```
-
-**Windows:**
-
-```bash
-venv\Scripts\activate
-```
-
-### 5. Install dependencies
-
-```bash
+source venv/bin/activate      # Windows: venv\Scripts\activate
 pip install -r requirements.txt
+cp .env.example .env          # Windows: copy .env.example .env
 ```
 
-### 6. Configure environment variables
-
-Create a `.env` file in the root directory:
+Fill in `.env`:
 
 ```env
 DATABASE_URL=sqlite:///./saintstream.db
-CORS_ORIGINS=http://localhost:3000
+SECRET_KEY=replace_with_your_own_secret_key
+ALGORITHM=HS256
+CORS_ORIGINS=http://localhost:3000,http://localhost:5173
 ```
 
-Replace the database URL with your actual database connection string if necessary.
-
-Make sure the database and required tables are created and populated before starting the application.
-
-### 7. Run the application
+Generate a secret key:
 
 ```bash
-uvicorn main:app --reload
+python -c "import secrets; print(secrets.token_urlsafe(48))"
 ```
 
-The API will be available at:
+Run the server:
 
-```text
-http://127.0.0.1:8000
+```bash
+fastapi dev main.py
 ```
 
-## 📚 API Documentation
+API: `http://127.0.0.1:8000`, interactive docs: `http://127.0.0.1:8000/docs`.
 
-FastAPI automatically generates interactive API documentation.
+Tables are created automatically on startup. They are empty: add content, collections and pricing plans to the database yourself.
 
-After starting the server, open:
+## Authentication
 
-- **Swagger UI:** http://127.0.0.1:8000/docs
-- **ReDoc:** http://127.0.0.1:8000/redoc
+Protected endpoints require the header:
 
-## 🔒 CORS Configuration
+```http
+Authorization: Bearer <access_token>
+```
 
-The application uses FastAPI's `CORSMiddleware` to configure cross-origin requests.
+The access token lives 15 minutes, the refresh token 30 days. A refresh token is replaced each time it is used.
 
-Allowed origins are loaded from the `CORS_ORIGINS` environment variable.
+## Endpoints
 
-The API currently allows GET requests.
+### Home
 
-## 👨‍💻 Author
+| Method | Endpoint | Auth | Description |
+|---|---|---|---|
+| GET | `/api/home/hero` | No | Hero content |
+| GET | `/api/home/platforms` | No | Active platforms |
+| GET | `/api/home/featured` | No | Featured content |
+| GET | `/api/home/sections?section=movies&limit=10` | No | Section content |
+| POST | `/api/home/watchlist` | Yes | Add to watchlist: `{"contentid": 1}` |
 
-**Nihad Alekberov**
+Sections: `just-release`, `popular-week`, `movies`, `series`, `korean-series`, `awards`, `fast`, `live`. `limit` is 1–20, default 10.
 
-GitHub: [@Nihad-Alek](https://github.com/Nihad-Alek)
+### Auth
 
----
+| Method | Endpoint | Auth | Body |
+|---|---|---|---|
+| POST | `/api/auth/register` | No | `username`, `email`, `password` (8–20 characters) |
+| POST | `/api/auth/login` | No | `email`, `password` |
+| POST | `/api/auth/refresh-token` | No | `refresh_token` |
+| POST | `/api/auth/logout` | No | `token` (the refresh token) |
+| GET | `/api/auth/me` | Yes | — |
 
-*SaintStream Backend API – Built with Python, FastAPI, and SQLAlchemy.*
+### Profile and Subscriptions
+
+| Method | Endpoint | Auth | Description |
+|---|---|---|---|
+| GET | `/api/users/profile` | Yes | User, subscription and plan (`null` if none) |
+| GET | `/api/subscriptions/plans?billing=monthly` | Yes | Plans (`monthly` or `yearly`) |
+| POST | `/api/subscriptions/subscribe` | Yes | `planId`, `billingCycle`, `isTrial` |
+| GET | `/api/subscriptions/my` | Yes | Active or trial subscription |
+| DELETE | `/api/subscriptions/cancel` | Yes | Cancel subscription |
+
+The trial lasts 7 days and is available once per user.
+
+### Support
+
+| Method | Endpoint | Auth | Body |
+|---|---|---|---|
+| POST | `/api/support/contact` | Yes | `firstName`, `lastName`, `email`, `phoneCountryCode` (`+91` or `+994`), `phoneNumber` (7–15 digits), `message` (at least 20 characters) |

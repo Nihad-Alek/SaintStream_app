@@ -15,8 +15,7 @@ def profile(current_user: int = Depends(get_current_user_id) , db: Session = Dep
     stmt = (
         select(UserSubscriptions , PricingPlans)
         .outerjoin(PricingPlans , UserSubscriptions.plan_id == PricingPlans.id)
-        .where(UserSubscriptions.id == current_user)
-        .order_by(UserSubscriptions.id.desc())
+        .where(UserSubscriptions.user_id == current_user)
         .limit(1)
     )
 
@@ -24,7 +23,7 @@ def profile(current_user: int = Depends(get_current_user_id) , db: Session = Dep
 
     sub , plan = row
 
-    price = (plan.price_yearly if plan.billing_cycle == 'yearly' else plan.price_monthly)
+    price = (plan.price_yearly if sub.billing_cycle == 'yearly' else plan.price_monthly)
 
     return {
         'success': True,

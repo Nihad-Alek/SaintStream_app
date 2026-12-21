@@ -19,7 +19,7 @@ from .dependencies import get_current_user_id
 router = APIRouter(prefix='/api/auth')
 
 SECRET_KEY = os.getenv('SECRET_KEY')
-ALGORITM = os.getenv('ALGORITM')
+ALGORITHM = os.getenv('ALGORITHM')
 
 class UserCreateSchema(BaseModel):
 
@@ -69,7 +69,7 @@ def create_token(user: Users , db: Session):
     access_token = jwt.encode(
         {'sub': str(user.id) , 'exp': now + timedelta(minutes=15)},
         SECRET_KEY,
-        ALGORITM
+        ALGORITHM
     )
     refresh_token = secrets.token_urlsafe(48)
     expires_at = now + timedelta(days=30)
@@ -194,7 +194,5 @@ def me(
         raise HTTPException(status_code=401, detail='Invalid token')
     return {
         'success': True,
-        'data': {
-            **user
-        }
+        'data': UserResponseSchema.model_validate(user)
     }

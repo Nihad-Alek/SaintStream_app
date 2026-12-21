@@ -13,7 +13,7 @@ origins = [o.strip() for o in os.getenv("CORS_ORIGINS", "").split(",") if o.stri
 app.add_middleware(
     CORSMiddleware,
     allow_origins=origins,
-    allow_methods=["GET" , "POST"],
+    allow_methods=["GET" , "POST" , 'DELETE'],
     allow_headers=["*"],
 )
 

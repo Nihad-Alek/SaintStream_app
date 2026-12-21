@@ -4,13 +4,14 @@ from data.database_models import get_db , ContactMessages
 from sqlalchemy.orm import Session
 from sqlalchemy.exc import IntegrityError
 from .dependencies import get_current_user_id
+from typing import Literal
 
 class ContactSupportSchema(BaseModel):
     firstName: str
     lastName: str
     email: EmailStr
-    phoneCountryCode: str
-    phoneNumber: str
+    phoneCountryCode: Literal['+91' , '+994']
+    phoneNumber: str = Field(pattern=r'^[0-9]{7,15}$')
     message: str = Field(min_length=20)
 
 router = APIRouter(prefix='/api/support' , dependencies=[Depends(get_current_user_id)])
@@ -25,10 +26,6 @@ def contact(user: ContactSupportSchema , db: Session = Depends(get_db)):
         raise HTTPException(status_code=400 , detail='Phone country code is required')
     if not user.phoneNumber:
         raise HTTPException(status_code=400 , detail='Phone number is required')
-    try:
-        value = int(user.phoneNumber)
-    except ValueError:
-        raise HTTPException(status_code=400 , detail='Phone number must contain only digits')
     if not user.message:
         raise HTTPException(status_code=400 , detail='Message is required')
     
