@@ -3,7 +3,7 @@ load_dotenv()
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from routers import endpoints , auth , support , subscriptions
+from routers import endpoints , auth , support , subscriptions , profile
 import os
 from data.database_models import engine , Base
 
@@ -23,3 +23,4 @@ app.include_router(endpoints.router)
 app.include_router(auth.router)
 app.include_router(support.router)
 app.include_router(subscriptions.router)
+app.include_router(profile.router)
